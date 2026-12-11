@@ -1,3 +1,4 @@
+<meta charset="utf-8" />
 <title>현상금 랭크보드 — 5인 스쿼드 레이팅</title>
 <style>
   @font-face {
@@ -542,6 +543,46 @@
     color: var(--ink-faint);
     font-family: "Plex Mono", monospace;
   }
+  /* ---------- riot match import ---------- */
+  .riot-import {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 0.9rem;
+    margin-bottom: 1rem;
+    background: var(--panel-2);
+  }
+  .riot-import[hidden] { display: none; }
+  .riot-search { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+  .riot-search input {
+    flex: 1 1 14rem;
+    background: #ffffff;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    color: var(--ink);
+    padding: 0.45rem 0.6rem;
+    font-family: inherit;
+    font-size: 0.85rem;
+  }
+  .riot-hint { font-size: 0.76rem; color: var(--ink-faint); margin: 0.5rem 0 0; }
+  .riot-matches { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.7rem; }
+  .riot-match {
+    appearance: none;
+    display: flex;
+    justify-content: space-between;
+    gap: 0.8rem;
+    text-align: left;
+    border: 1px solid var(--line);
+    background: #ffffff;
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 0.5rem 0.7rem;
+    font-family: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+  }
+  .riot-match:hover:not(:disabled) { border-color: var(--c-blue); }
+  .riot-match:disabled { opacity: 0.6; cursor: default; }
+  .riot-match .rm-meta { color: var(--ink-faint); font-family: "Plex Mono", monospace; white-space: nowrap; }
   .modal-overlay {
     position: fixed;
     inset: 0;
@@ -769,9 +810,18 @@
           날짜
           <input type="date" id="matchDate" />
         </label>
+        <button class="import-btn" id="riotToggleBtn" type="button">🎮 라이엇 전적 불러오기</button>
         <button class="import-btn" id="importBtn" type="button" hidden>📸 스크린샷 불러오기</button>
         <input type="file" id="shotInput" accept="image/*" hidden />
         <span class="import-status" id="importStatus"></span>
+      </div>
+      <div class="riot-import" id="riotImport" hidden>
+        <form class="riot-search" id="riotSearchForm">
+          <input type="text" id="riotIdInput" placeholder="라이엇 ID — 이름#태그 (예: 최승찬#KR1)" autocomplete="off" />
+          <button class="ghost-btn" id="riotSearchBtn" type="submit">최근 경기 찾기</button>
+        </form>
+        <p class="riot-hint">그 경기에 참가한 아무나 한 명의 라이엇 ID로 최근 경기를 찾고, 고르면 10명 전적이 매칭 창에 뜹니다. 한 번 매칭한 라이엇 ID는 기억해서 다음부터 자동 매칭돼요.</p>
+        <div class="riot-matches" id="riotMatches"></div>
       </div>
       <div class="stat-table">
         <table class="entry">
@@ -1181,6 +1231,15 @@
   var resultSwitch = document.getElementById("resultSwitch");
   var matchDateInput = document.getElementById("matchDate");
   var currentWinner = 1;
+  var pendingMinutes = 0;
+  var pendingRiotMatchId = null;
+
+  function setWinner(n) {
+    currentWinner = n === 2 ? 2 : 1;
+    resultSwitch.querySelectorAll("button").forEach(function (b) {
+      b.classList.toggle("active", Number(b.getAttribute("data-winner")) === currentWinner);
+    });
+  }
 
   function todayStr() {
     var d = new Date();
@@ -1279,10 +1338,13 @@
       id: "g_" + Math.random().toString(36).slice(2),
       date: matchDateInput.value || todayStr(),
       winner: currentWinner,
-      minutes: 0,
+      minutes: pendingMinutes || 0,
       teams: teams,
       stats: stats
     };
+    if (pendingRiotMatchId) game.riotMatchId = pendingRiotMatchId;
+    pendingMinutes = 0;
+    pendingRiotMatchId = null;
     state.games.push(game);
     saveState();
     renderAll();
@@ -1486,6 +1548,7 @@
         opt.value = p.id;
         opt.textContent = "→ " + p.name;
         if (row.name && p.name && row.name.trim() === p.name.trim()) matchedId = p.id;
+        if (!matchedId && row.riotId && p.riotId && row.riotId.toLowerCase() === p.riotId.toLowerCase()) matchedId = p.id;
         select.appendChild(opt);
       });
       select.value = matchedId;
@@ -1510,11 +1573,16 @@
   document.getElementById("importApply").addEventListener("click", function () {
     var selects = importRowsEl.querySelectorAll("select");
     var filled = 0;
+    var rememberedRiot = false;
     selects.forEach(function (select) {
       var playerId = select.value;
       if (!playerId) return;
       var row = importRowsData[Number(select.dataset.rowIdx)];
       if (!row) return;
+      if (row.riotId) {
+        var pl = state.players.find(function (x) { return x.id === playerId; });
+        if (pl && pl.riotId !== row.riotId) { pl.riotId = row.riotId; rememberedRiot = true; }
+      }
       var tr = entryRows.querySelector('tr[data-player-id="' + playerId + '"]');
       if (!tr) return;
       var teamSel = tr.querySelector(".team-select");
@@ -1536,6 +1604,7 @@
       filled++;
     });
     closeImportModal();
+    if (rememberedRiot) saveState();
     if (filled > 0) {
       toast(filled + "명 데이터를 채웠어요 — 승리 팀은 확인해주세요");
       document.querySelector(".panel").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1543,6 +1612,134 @@
       toast("매칭된 참가자가 없어요");
     }
   });
+
+  // ---------- riot API import ----------
+  var RIOT_REGION = "asia"; // KR/JP 서버 계정·매치는 asia 라우팅
+  var riotToggleBtn = document.getElementById("riotToggleBtn");
+  var riotImport = document.getElementById("riotImport");
+  var riotSearchForm = document.getElementById("riotSearchForm");
+  var riotIdInput = document.getElementById("riotIdInput");
+  var riotSearchBtn = document.getElementById("riotSearchBtn");
+  var riotMatchesEl = document.getElementById("riotMatches");
+  var QUEUE_NAMES = { 0: "사용자 설정", 400: "일반", 420: "솔로랭크", 430: "일반", 440: "자유랭크", 450: "칼바람", 490: "빠른 대전", 1700: "아레나" };
+
+  riotToggleBtn.addEventListener("click", function () {
+    riotImport.hidden = !riotImport.hidden;
+    if (!riotImport.hidden) {
+      if (!riotIdInput.value) {
+        var known = state.players.find(function (p) { return p.riotId; });
+        if (known) riotIdInput.value = known.riotId;
+      }
+      riotIdInput.focus();
+    }
+  });
+
+  async function riotGet(path) {
+    var res;
+    try {
+      res = await fetch("/api/riot?region=" + RIOT_REGION + "&path=" + encodeURIComponent(path));
+    } catch (e) {
+      throw new Error("서버에 연결하지 못했어요 (Vercel에 배포된 페이지에서만 동작해요)");
+    }
+    var text = await res.text();
+    var data = null;
+    try { data = JSON.parse(text); } catch (e) {}
+    if (res.ok && data) return data;
+    if (res.status === 404 && !data) throw new Error("/api/riot 를 찾을 수 없어요 — Vercel에 배포된 페이지에서만 동작해요");
+    if (res.status === 404) throw new Error("찾을 수 없어요 — 라이엇 ID(이름#태그)를 확인해주세요");
+    if (res.status === 401 || res.status === 403) throw new Error("라이엇 API 키가 만료됐거나 잘못됐어요 (서버의 RIOT_API_KEY 확인)");
+    if (res.status === 429) throw new Error("라이엇 API 요청이 너무 많아요. 잠시 후 다시 시도해주세요");
+    if (res.status === 500 && data && data.error) throw new Error(data.error);
+    throw new Error("라이엇 API 오류 (" + res.status + ")");
+  }
+
+  function parseRiotId(raw) {
+    var v = (raw || "").trim();
+    var i = v.lastIndexOf("#");
+    if (i <= 0 || i === v.length - 1) return null;
+    return { name: v.slice(0, i).trim(), tag: v.slice(i + 1).trim() };
+  }
+
+  function fmtMatchDate(ms) {
+    var d = new Date(ms);
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  riotSearchForm.addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var id = parseRiotId(riotIdInput.value);
+    if (!id) { toast("라이엇 ID를 이름#태그 형식으로 입력해주세요"); return; }
+    riotSearchBtn.disabled = true;
+    riotMatchesEl.innerHTML = '<span class="riot-hint">찾는 중…</span>';
+    try {
+      var acct = await riotGet("/riot/account/v1/accounts/by-riot-id/" + id.name + "/" + id.tag);
+      var ids = await riotGet("/lol/match/v5/matches/by-puuid/" + acct.puuid + "/ids?count=10");
+      if (!ids.length) { riotMatchesEl.innerHTML = '<span class="riot-hint">최근 경기가 없어요.</span>'; return; }
+      riotMatchesEl.innerHTML = "";
+      // 목록용 요약: 각 매치를 차례로 받아 표시 (rate limit 고려해 순차 처리)
+      for (var i = 0; i < ids.length; i++) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "riot-match";
+        btn.disabled = true;
+        btn.innerHTML = '<span>' + ids[i] + '</span><span class="rm-meta">불러오는 중…</span>';
+        riotMatchesEl.appendChild(btn);
+      }
+      var btns = riotMatchesEl.querySelectorAll(".riot-match");
+      for (var j = 0; j < ids.length; j++) {
+        await fillMatchButton(btns[j], ids[j], acct.puuid);
+      }
+    } catch (err) {
+      riotMatchesEl.innerHTML = "";
+      toast(err.message);
+    } finally {
+      riotSearchBtn.disabled = false;
+    }
+  });
+
+  async function fillMatchButton(btn, matchId, puuid) {
+    var label = btn.firstChild, meta = btn.lastChild;
+    try {
+      var m = await riotGet("/lol/match/v5/matches/" + matchId);
+      var info = m.info;
+      var me = info.participants.find(function (p) { return p.puuid === puuid; });
+      var already = state.games.some(function (g) { return g.riotMatchId === matchId; });
+      label.textContent = (QUEUE_NAMES[info.queueId] || ("큐 " + info.queueId)) + " · " +
+        (me ? me.championName + " " + me.kills + "/" + me.deaths + "/" + me.assists + " " + (me.win ? "승" : "패") : "") +
+        (already ? " · 이미 기록됨" : "");
+      meta.textContent = fmtMatchDate(info.gameStartTimestamp || info.gameCreation) + " · " + Math.round(info.gameDuration / 60) + "분";
+      btn.disabled = false;
+      btn.addEventListener("click", function () { applyRiotMatch(m); });
+    } catch (err) {
+      meta.textContent = "불러오기 실패";
+    }
+  }
+
+  function applyRiotMatch(m) {
+    var info = m.info;
+    var rows = info.participants.map(function (p) {
+      var name = p.riotIdGameName || p.summonerName || "";
+      return {
+        team: p.teamId === 200 ? 2 : 1,
+        name: name,
+        riotId: p.riotIdGameName ? p.riotIdGameName + "#" + (p.riotIdTagline || "") : "",
+        champion: p.championName || "",
+        k: p.kills, d: p.deaths, a: p.assists,
+        cs: (p.totalMinionsKilled || 0) + (p.neutralMinionsKilled || 0),
+        dmg: p.totalDamageDealtToChampions || 0,
+        vision: p.visionScore || 0
+      };
+    });
+    var winTeam = (info.teams || []).find(function (t) { return t.win; });
+    setWinner(winTeam && winTeam.teamId === 200 ? 2 : 1);
+    var start = new Date(info.gameStartTimestamp || info.gameCreation);
+    matchDateInput.value = start.getFullYear() + "-" + String(start.getMonth() + 1).padStart(2, "0") + "-" + String(start.getDate()).padStart(2, "0");
+    // gameDuration은 신규 매치는 초 단위
+    pendingMinutes = Math.round((info.gameDuration || 0) / 60);
+    pendingRiotMatchId = m.metadata && m.metadata.matchId;
+    renderEntryForm();
+    openImportModal(rows);
+  }
 
   // ---------- profile cards ----------
   function renderProfiles(computed) {
