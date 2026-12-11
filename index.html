@@ -1780,6 +1780,22 @@
     throw new Error("라이엇 API 오류 (" + res.status + ")");
   }
 
+  // 챔피언 한글 이름 (Data Dragon). 내전 스크립트(롤 클라이언트)와 이름을 맞추기 위해 사용
+  var champKoPromise = null;
+  function loadChampKo() {
+    if (!champKoPromise) {
+      champKoPromise = (async function () {
+        var versions = await (await fetch("https://ddragon.leagueoflegends.com/api/versions.json")).json();
+        var data = await (await fetch("https://ddragon.leagueoflegends.com/cdn/" + versions[0] + "/data/ko_KR/champion.json")).json();
+        var byKey = {};
+        Object.keys(data.data).forEach(function (id) { var c = data.data[id]; byKey[c.key] = c.name; });
+        return byKey;
+      })().catch(function () { champKoPromise = null; return {}; });
+    }
+    return champKoPromise;
+  }
+  function champKo(map, p) { return map[String(p.championId)] || p.championName || ""; }
+
   function parseRiotId(raw) {
     var v = (raw || "").trim();
     var i = v.lastIndexOf("#");
@@ -1828,21 +1844,22 @@
     var label = btn.firstChild, meta = btn.lastChild;
     try {
       var m = await riotGet("/lol/match/v5/matches/" + matchId);
+      var ko = await loadChampKo();
       var info = m.info;
       var me = info.participants.find(function (p) { return p.puuid === puuid; });
       var already = state.games.some(function (g) { return g.riotMatchId === matchId; });
       label.textContent = (QUEUE_NAMES[info.queueId] || ("큐 " + info.queueId)) + " · " +
-        (me ? me.championName + " " + me.kills + "/" + me.deaths + "/" + me.assists + " " + (me.win ? "승" : "패") : "") +
+        (me ? champKo(ko, me) + " " + me.kills + "/" + me.deaths + "/" + me.assists + " " + (me.win ? "승" : "패") : "") +
         (already ? " · 이미 기록됨" : "");
       meta.textContent = fmtMatchDate(info.gameStartTimestamp || info.gameCreation) + " · " + Math.round(info.gameDuration / 60) + "분";
       btn.disabled = false;
-      btn.addEventListener("click", function () { applyRiotMatch(m); });
+      btn.addEventListener("click", function () { applyRiotMatch(m, ko); });
     } catch (err) {
       meta.textContent = "불러오기 실패";
     }
   }
 
-  function applyRiotMatch(m) {
+  function applyRiotMatch(m, ko) {
     var info = m.info;
     var rows = info.participants.map(function (p) {
       var name = p.riotIdGameName || p.summonerName || "";
@@ -1850,7 +1867,7 @@
         team: p.teamId === 200 ? 2 : 1,
         name: name,
         riotId: p.riotIdGameName ? p.riotIdGameName + "#" + (p.riotIdTagline || "") : "",
-        champion: p.championName || "",
+        champion: champKo(ko || {}, p),
         k: p.kills, d: p.deaths, a: p.assists,
         cs: (p.totalMinionsKilled || 0) + (p.neutralMinionsKilled || 0),
         dmg: p.totalDamageDealtToChampions || 0,
