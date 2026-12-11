@@ -100,7 +100,12 @@ try {
 
   $list = Lcu ('/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=' + $Count)
   $games = @($list.games.games)
-  if (-not $All) { $games = @($games | Where-Object { $_.gameType -eq 'CUSTOM_GAME' }) }
+  $total = $games.Count
+  if (-not $All) { $games = @($games | Where-Object { $_.gameType -eq 'CUSTOM_GAME' -or $_.queueId -eq 0 }) }
+  if (-not $All -and $games.Count -eq 0 -and $total -gt 0) {
+    Write-Host '최근 게임 종류:' -ForegroundColor Yellow
+    $list.games.games | Select-Object -First 5 | ForEach-Object { Write-Host ('  gameType=' + $_.gameType + ' queueId=' + $_.queueId + ' mode=' + $_.gameMode) }
+  }
   Write-Host ('최근 ' + $Count + '게임 중 ' + ($(if ($All) { '' } else { '내전 ' })) + $games.Count + '게임을 찾았어요.')
 
   $out = New-Object System.Collections.ArrayList
