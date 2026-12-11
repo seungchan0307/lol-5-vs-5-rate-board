@@ -7,10 +7,12 @@
 
   옵션: -Count 50  (최근 몇 게임까지 볼지, 기본 20)
         -All       (내전뿐 아니라 모든 게임 포함)
+        -GameId 7412345678,7412345679  (최근 목록 대신 이 게임 ID들만 가져오기)
 #>
 param(
   [int]$Count = 20,
   [switch]$All,
+  [string[]]$GameId,
   [string]$Port,
   [string]$Token,
   [switch]$NoPause
@@ -98,6 +100,11 @@ try {
     foreach ($c in (Lcu '/lol-game-data/assets/v1/champion-summary.json')) { $champNames[[string]$c.id] = $c.name }
   } catch {}
 
+  if ($GameId) {
+    # "KR_7412345678" 형식도 허용
+    $games = @($GameId | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ } | ForEach-Object { [pscustomobject]@{ gameId = ($_ -replace '^[A-Za-z0-9]+_', '') } })
+    Write-Host ('게임 ID ' + $games.Count + '개를 가져올게요.')
+  } else {
   $list = Lcu ('/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=0&endIndex=' + $Count)
   $games = @($list.games.games)
   $total = $games.Count
@@ -107,10 +114,16 @@ try {
     $list.games.games | Select-Object -First 5 | ForEach-Object { Write-Host ('  gameType=' + $_.gameType + ' queueId=' + $_.queueId + ' mode=' + $_.gameMode) }
   }
   Write-Host ('최근 ' + $Count + '게임 중 ' + ($(if ($All) { '' } else { '내전 ' })) + $games.Count + '게임을 찾았어요.')
+  }
 
   $out = New-Object System.Collections.ArrayList
   foreach ($g in $games) {
-    $d = Lcu ('/lol-match-history/v1/games/' + $g.gameId)
+    try {
+      $d = Lcu ('/lol-match-history/v1/games/' + $g.gameId)
+    } catch {
+      Write-Host ('  게임 ' + $g.gameId + ' 를 불러오지 못했어요: ' + $_.Exception.Message) -ForegroundColor Yellow
+      continue
+    }
     $names = @{}
     foreach ($pi in $d.participantIdentities) {
       $pl = $pi.player
