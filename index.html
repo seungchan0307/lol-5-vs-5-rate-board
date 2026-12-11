@@ -1493,6 +1493,7 @@
     var addedCount = 0;
     var replacedCount = 0;
     var skippedCount = 0;
+    var unchangedCount = 0;
     var unresolved = [];
     games.forEach(function (g) {
       var teams = {};
@@ -1514,8 +1515,14 @@
       var incomingKda = Object.keys(stats).sort().map(function (id) {
         return stats[id].k + "/" + stats[id].d + "/" + stats[id].a;
       }).join("|");
+      // 같은 경기: gameId가 같거나, 이 경기의 참가자 전원(4명 이상)이 기존 경기에 있고 K/D/A가 모두 같으면 (날짜 무관)
+      var sameKda = function (a, b) { return Number(a.k || 0) === Number(b.k || 0) && Number(a.d || 0) === Number(b.d || 0) && Number(a.a || 0) === Number(b.a || 0); };
+      var incomingPlayerIds = Object.keys(stats);
       var existing = state.games.find(function (eg) {
         if (gameKey && eg.lcuGameId === gameKey) return true;
+        if (incomingPlayerIds.length >= 4 && eg.stats && incomingPlayerIds.every(function (id) {
+          return eg.stats[id] && eg.teams && eg.teams[id] === teams[id] && sameKda(eg.stats[id], stats[id]);
+        })) return true;
         if (eg.date !== (g.date || todayStr())) return false;
         var existingIds = Object.keys(eg.teams || {}).sort().join(",");
         if (existingIds !== incomingIds) return false;
@@ -1528,12 +1535,19 @@
 
       var minutes = Number(g.minutes) > 0 ? Number(g.minutes) : 0;
       if (existing) {
-        existing.winner = g.winner === 2 ? 2 : 1;
-        existing.teams = teams;
-        existing.stats = stats;
-        if (minutes) existing.minutes = minutes;
-        if (gameKey) existing.lcuGameId = gameKey;
-        replacedCount++;
+        // 이미 입력된 값은 그대로 두고, 비어 있는 칸만 채움
+        var isEmpty = function (v) { return v === undefined || v === null || String(v).trim() === "" || String(v).trim() === "0"; };
+        var filledAny = false;
+        Object.keys(stats).forEach(function (id) {
+          var es = existing.stats[id];
+          if (!es) return;
+          ["champion", "pos", "dmg", "cs", "vision"].forEach(function (f) {
+            if (isEmpty(es[f]) && !isEmpty(stats[id][f])) { es[f] = stats[id][f]; filledAny = true; }
+          });
+        });
+        if (!(Number(existing.minutes) > 0) && minutes) { existing.minutes = minutes; filledAny = true; }
+        if (gameKey && !existing.lcuGameId) existing.lcuGameId = gameKey;
+        if (filledAny) replacedCount++; else unchangedCount++;
       } else {
         var ng = {
           id: "g_" + Math.random().toString(36).slice(2),
@@ -1551,7 +1565,7 @@
 
     saveState();
     renderAll();
-    var msg = addedCount + "경기 추가됨" + (replacedCount ? ", " + replacedCount + "경기 갱신됨" : "");
+    var msg = addedCount + "경기 추가됨" + (replacedCount ? ", 기존 " + replacedCount + "경기의 빈 칸 채움" : "") + (unchangedCount ? ", " + unchangedCount + "경기는 이미 채워져 있음" : "");
     if (skippedCount) msg += ", " + skippedCount + "경기는 팀별 2명 미만이라 건너뜀";
     if (unresolved.length) msg += " · 제외된 이름: " + Array.from(new Set(unresolved)).join(", ");
     toast(msg);
