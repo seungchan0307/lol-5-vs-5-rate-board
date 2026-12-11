@@ -447,7 +447,7 @@
   table.entry input[type="number"]:focus { outline: none; border-color: var(--gold); }
   table.entry input[type="checkbox"] { width: 1.05rem; height: 1.05rem; accent-color: var(--gold); }
   table.entry input:disabled { opacity: 0.4; }
-  table.entry .team-select {
+  table.entry .team-select, table.entry .pos-select {
     width: 100%;
     background: var(--panel-2);
     border: 1px solid var(--line-strong);
@@ -742,6 +742,9 @@
   }
   .reset-btn:hover { border-color: var(--c-blue); color: var(--c-blue); }
   .reset-btn.danger:hover { border-color: var(--crimson); color: var(--crimson); }
+  .ppos-detail { font-size: 0.74rem; color: var(--ink-faint); }
+  table.entry .pos-select { min-width: 3.6rem; }
+  table.entry .pos-select:disabled { opacity: 0.4; }
   .footer-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   .footnote { font-size: 0.76rem; color: var(--ink-faint); }
 
@@ -832,6 +835,7 @@
               <th class="narrow">팀</th>
               <th>플레이어</th>
               <th>챔피언</th>
+              <th class="narrow">라인</th>
               <th class="narrow">K</th>
               <th class="narrow">D</th>
               <th class="narrow">A</th>
@@ -919,6 +923,14 @@
   "use strict";
 
   var STORAGE_KEY = "bounty_board_lol5_v1";
+  var POS_ORDER = ["TOP", "JUNGLE", "MID", "ADC", "SUP"];
+  var POS_LABEL = { TOP: "탑", JUNGLE: "정글", MID: "미드", ADC: "원딜", SUP: "서폿" };
+  function normPos(v) {
+    var x = String(v || "").toUpperCase();
+    var map = { TOP: "TOP", JUNGLE: "JUNGLE", JG: "JUNGLE", MID: "MID", MIDDLE: "MID", ADC: "ADC", BOTTOM: "ADC", BOT: "ADC", SUP: "SUP", SUPPORT: "SUP", UTILITY: "SUP",
+      "탑": "TOP", "정글": "JUNGLE", "미드": "MID", "원딜": "ADC", "바텀": "ADC", "서폿": "SUP", "서포터": "SUP" };
+    return map[x] || map[String(v || "").trim()] || "";
+  }
   var DEFAULT_PLAYERS = ["민수", "지훈", "서연", "하늘", "도윤"];
 
   function loadState() {
@@ -1297,7 +1309,7 @@
       teamSel.addEventListener("change", function () {
         var playing = teamSel.value !== "";
         tr.classList.toggle("excluded", !playing);
-        tr.querySelectorAll("input").forEach(function (inp) { inp.disabled = !playing; });
+        tr.querySelectorAll("input, .pos-select").forEach(function (inp) { inp.disabled = !playing; });
       });
       tdTeam.appendChild(teamSel);
 
@@ -1312,6 +1324,20 @@
       champInp.placeholder = "챔피언";
       champInp.disabled = true;
       tdChamp.appendChild(champInp);
+
+      var tdPos = document.createElement("td");
+      tdPos.className = "narrow";
+      var posSel = document.createElement("select");
+      posSel.name = "pos";
+      posSel.className = "pos-select";
+      posSel.disabled = true;
+      [""].concat(POS_ORDER).forEach(function (v) {
+        var opt = document.createElement("option");
+        opt.value = v;
+        opt.textContent = v ? POS_LABEL[v] : "–";
+        posSel.appendChild(opt);
+      });
+      tdPos.appendChild(posSel);
 
       function numCell(name, min) {
         var td = document.createElement("td");
@@ -1329,6 +1355,7 @@
       tr.appendChild(tdTeam);
       tr.appendChild(tdName);
       tr.appendChild(tdChamp);
+      tr.appendChild(tdPos);
       tr.appendChild(numCell("k"));
       tr.appendChild(numCell("d"));
       tr.appendChild(numCell("a"));
@@ -1351,7 +1378,7 @@
       teams[id] = teamNum;
       if (teamNum === 1) team1Count++; else if (teamNum === 2) team2Count++;
       var get = function (name) { var el = tr.querySelector("[name=" + name + "]"); return el ? el.value : ""; };
-      stats[id] = { champion: get("champion"), k: get("k"), d: get("d"), a: get("a"), dmg: get("dmg"), cs: get("cs"), vision: get("vision") };
+      stats[id] = { champion: get("champion"), pos: get("pos"), k: get("k"), d: get("d"), a: get("a"), dmg: get("dmg"), cs: get("cs"), vision: get("vision") };
     });
     if (team1Count < 2 || team2Count < 2) { toast("1팀·2팀 모두 2명 이상씩 지정해주세요"); return; }
     var game = {
@@ -1475,7 +1502,7 @@
           var id = findPlayerIdForRow(row) || aliases[row.name] || null;
           if (!id) { unresolved.push(row.riotId || row.name); return; }
           teams[id] = pair[0];
-          stats[id] = { champion: row.champion || "", k: row.k || 0, d: row.d || 0, a: row.a || 0, dmg: row.dmg || 0, cs: row.cs || 0, vision: row.vision || 0 };
+          stats[id] = { champion: row.champion || "", pos: normPos(row.pos), k: row.k || 0, d: row.d || 0, a: row.a || 0, dmg: row.dmg || 0, cs: row.cs || 0, vision: row.vision || 0 };
         });
       });
       var team1Count = Object.keys(teams).filter(function (id) { return teams[id] === 1; }).length;
@@ -1655,7 +1682,8 @@
       var nameEl = document.createElement("span");
       nameEl.className = "irow-name";
       var teamLabel = row.team === 2 ? "2팀" : "1팀";
-      nameEl.textContent = teamLabel + " · " + (row.name || "(이름 없음)") + (row.champion ? " (" + row.champion + ")" : "");
+      var posLabel = POS_LABEL[normPos(row.pos)];
+      nameEl.textContent = teamLabel + (posLabel ? " " + posLabel : "") + " · " + (row.name || "(이름 없음)") + (row.champion ? " (" + row.champion + ")" : "");
       var statsEl = document.createElement("span");
       statsEl.className = "irow-stats num";
       var k = Number(row.k) || 0, d = Number(row.d) || 0, a = Number(row.a) || 0, dmg = Number(row.dmg) || 0, cs = Number(row.cs) || 0;
@@ -1722,6 +1750,7 @@
         if (inp && value) inp.value = value;
       };
       if (row.champion) setVal("champion", row.champion);
+      if (normPos(row.pos)) setVal("pos", normPos(row.pos));
       setVal("k", Number(row.k) || 0);
       setVal("d", Number(row.d) || 0);
       setVal("a", Number(row.a) || 0);
@@ -1861,10 +1890,13 @@
 
   function applyRiotMatch(m, ko) {
     var info = m.info;
-    var rows = info.participants.map(function (p) {
+    var rows = info.participants.map(function (p, idx) {
       var name = p.riotIdGameName || p.summonerName || "";
+      // 랭크·일반은 teamPosition이 있음. 없으면 자리 순서(탑→정글→미드→원딜→서폿)
+      var pos = normPos(p.teamPosition) || normPos(p.individualPosition) || POS_ORDER[idx % 5];
       return {
         team: p.teamId === 200 ? 2 : 1,
+        pos: pos,
         name: name,
         riotId: p.riotIdGameName ? p.riotIdGameName + "#" + (p.riotIdTagline || "") : "",
         champion: champKo(ko || {}, p),
@@ -1896,11 +1928,19 @@
     state.players.forEach(function (p) {
       var played = 0, wins = 0;
       var champCount = {};
+      var posRec = {};
       state.games.forEach(function (g) {
         if (!g.stats[p.id]) return;
         played++;
         var team = g.teams ? g.teams[p.id] : null;
-        if (team && g.winner === team) wins++;
+        var won = !!(team && g.winner === team);
+        if (won) wins++;
+        var pos = normPos(g.stats[p.id].pos);
+        if (pos) {
+          posRec[pos] = posRec[pos] || { n: 0, w: 0 };
+          posRec[pos].n++;
+          if (won) posRec[pos].w++;
+        }
         var champ = (g.stats[p.id].champion || "").trim();
         if (champ) champCount[champ] = (champCount[champ] || 0) + 1;
       });
@@ -1948,8 +1988,30 @@
       wrLine.appendChild(wrText);
       wrLine.appendChild(bar);
 
+      var posLine = document.createElement("div");
+      posLine.className = "pchamp ppos";
+      var lanes = POS_ORDER.filter(function (k) { return posRec[k]; }).sort(function (a, b) { return posRec[b].n - posRec[a].n; });
+      if (lanes.length) {
+        posLine.appendChild(document.createTextNode("주 라인 "));
+        var ps = document.createElement("strong");
+        ps.textContent = POS_LABEL[lanes[0]];
+        posLine.appendChild(ps);
+        var detail = POS_ORDER.filter(function (k) { return posRec[k]; }).map(function (k) {
+          var r = posRec[k];
+          return POS_LABEL[k] + " " + r.w + "승" + (r.n - r.w) + "패";
+        }).join(" · ");
+        var small = document.createElement("span");
+        small.className = "ppos-detail num";
+        small.textContent = detail;
+        posLine.appendChild(document.createElement("br"));
+        posLine.appendChild(small);
+      } else {
+        posLine.textContent = "주 라인 미확인";
+      }
+
       card.appendChild(row);
       card.appendChild(champLine);
+      card.appendChild(posLine);
       card.appendChild(wrLine);
       el.appendChild(card);
     });
@@ -2010,12 +2072,14 @@
       var table = document.createElement("table");
       table.className = "detail-table";
       var thead = document.createElement("thead");
-      thead.innerHTML = "<tr><th>팀</th><th>플레이어</th><th>챔피언</th><th class=\"num\">K</th><th class=\"num\">D</th><th class=\"num\">A</th>" +
+      thead.innerHTML = "<tr><th>팀</th><th>라인</th><th>플레이어</th><th>챔피언</th><th class=\"num\">K</th><th class=\"num\">D</th><th class=\"num\">A</th>" +
         "<th class=\"num\">CS</th><th class=\"num\">딜량</th><th class=\"num\">점수</th><th class=\"num\">변동</th></tr>";
       var tbody = document.createElement("tbody");
       var orderedIds = Object.keys(game.stats).slice().sort(function (a, b) {
         var ta = (game.teams && game.teams[a]) || 9, tb = (game.teams && game.teams[b]) || 9;
-        return ta - tb;
+        if (ta !== tb) return ta - tb;
+        var pa = POS_ORDER.indexOf(normPos(game.stats[a].pos)), pb = POS_ORDER.indexOf(normPos(game.stats[b].pos));
+        return (pa < 0 ? 9 : pa) - (pb < 0 ? 9 : pb);
       });
       orderedIds.forEach(function (id) {
         var s = game.stats[id];
@@ -2029,7 +2093,10 @@
         tdName.textContent = nameOf(id);
         var tdChamp = document.createElement("td");
         tdChamp.textContent = s.champion || "–";
+        var tdPosH = document.createElement("td");
+        tdPosH.textContent = POS_LABEL[normPos(s.pos)] || "–";
         tr.appendChild(tdTeam);
+        tr.appendChild(tdPosH);
         tr.appendChild(tdName);
         tr.appendChild(tdChamp);
         [s.k || 0, s.d || 0, s.a || 0, s.cs || 0, s.dmg || 0,

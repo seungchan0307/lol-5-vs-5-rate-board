@@ -57,6 +57,9 @@ function Get-LcuAuth {
   return $null
 }
 
+# 자리 순서(참가자 번호 1~5 / 6~10) = 탑, 정글, 미드, 원딜, 서폿
+$PosOrder = @('TOP', 'JUNGLE', 'MID', 'ADC', 'SUP')
+
 $psCore = $PSVersionTable.PSVersion.Major -ge 6
 if (-not $psCore) {
   # Windows PowerShell 5.1: 롤 클라이언트의 자체 서명 인증서 허용 (이 창에서만)
@@ -141,6 +144,7 @@ try {
       if (-not $champ) { $champ = '' }
       $row = [ordered]@{
         name = $who.name; riotId = $who.riotId; champion = $champ
+        pos = $PosOrder[([int]$p.participantId - 1) % 5]
         k = [int]$s.kills; d = [int]$s.deaths; a = [int]$s.assists
         cs = [int]$s.totalMinionsKilled + [int]$s.neutralMinionsKilled
         dmg = [int]$s.totalDamageDealtToChampions; vision = [int]$s.visionScore
