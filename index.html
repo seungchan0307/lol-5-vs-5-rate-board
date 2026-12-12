@@ -736,6 +736,14 @@
       <span class="label">참가자</span>
       <!-- chips injected -->
     </div>
+    <details class="bulk-import" id="riotIdDetails">
+      <summary>라이엇 ID 매핑 (API 연동용, 선택)</summary>
+      <div class="bulk-body">
+        <p class="bulk-hint">한 줄에 하나씩, "실명=게임이름#태그" 형식으로 적어주세요. 예: 최승찬=무해한 유해#KR1</p>
+        <textarea id="riotIdText" spellcheck="false" rows="4" placeholder="최승찬=무해한 유해#KR1"></textarea>
+        <button class="ghost-btn" id="riotIdSaveBtn" type="button">저장</button>
+      </div>
+    </details>
   </header>
 
   <section>
@@ -881,6 +889,34 @@
   // ---------- roster UI ----------
   var rosterStrip = document.getElementById("rosterStrip");
 
+  document.getElementById("riotIdSaveBtn").addEventListener("click", function () {
+    var lines = document.getElementById("riotIdText").value.split("\n");
+    var updated = 0, unmatched = [];
+    lines.forEach(function (line) {
+      var idx = line.indexOf("=");
+      if (idx < 0) return;
+      var name = line.slice(0, idx).trim();
+      var riotId = line.slice(idx + 1).trim();
+      if (!name || !riotId) return;
+      var p = state.players.find(function (x) { return x.name === name; });
+      if (!p) { unmatched.push(name); return; }
+      p.riotId = riotId;
+      updated++;
+    });
+    saveState();
+    var msg = updated + "명 저장됨";
+    if (unmatched.length) msg += " · 매칭 안 됨: " + unmatched.join(", ");
+    toast(msg);
+  });
+
+  function fillRiotIdText() {
+    var box = document.getElementById("riotIdText");
+    if (document.activeElement === box) return;
+    var lines = state.players.filter(function (p) { return p.riotId; })
+      .map(function (p) { return p.name + "=" + p.riotId; });
+    box.value = lines.join("\n");
+  }
+
   var isOwnerView = false;
 
   async function initOwnership() {
@@ -971,6 +1007,7 @@
       note.textContent = "참가자 추가·수정은 보드 소유자만 가능해요";
       rosterStrip.appendChild(note);
     }
+    fillRiotIdText();
   }
 
   // ---------- rating engine ----------
