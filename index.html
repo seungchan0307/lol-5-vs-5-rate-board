@@ -880,8 +880,8 @@
         <li>딜량점유율은 같은 팀 평균 딜량 대비 비율 (1.0 = 평균, 1.3 = 평균보다 30% 더 캐리)</li>
         <li>라인을 "서폿"으로 기록한 선수는 구조적으로 딜량이 낮아 딜량점유율 항목을 빼고, 대신 <code>어시스트×1.2</code>·<code>시야×0.1</code>으로 가중치를 올려서 비교</li>
         <li>라인을 "원딜"로 기록한 선수는 구조적으로 킬을 가져가기 쉬워 <code>킬×0.8</code>로 가중치를 낮춰서 비교</li>
-        <li>같은 팀 스코어 평균을 빼서 "이번 경기 팀 내 상대 성과"를 구하고, 거기에 <code>×4</code>를 레이팅에 더하거나 뺌</li>
-        <li>이긴 팀은 추가로 <code>+6</code>, 진 팀은 <code>−6</code> (캐리해도 지면 손해, 못해도 이기면 이득 — 적당히만)</li>
+        <li>같은 팀 스코어 평균을 빼서 "이번 경기 팀 내 상대 성과"를 구하고, 거기에 <code>×6</code>를 레이팅에 더하거나 뺌</li>
+        <li>이긴 팀은 추가로 <code>+3</code>, 진 팀은 <code>−3</code> (캐리해도 지면 손해, 못해도 이기면 이득 — 적당히만, 개인 기량 비중을 승패보다 더 크게 둠)</li>
         <li>CS·시야는 입력하면 소폭 가산(서폿 외 <code>CS/분×0.1</code>, <code>시야×0.02</code>), 입력 안 해도 무방</li>
       </ul>
       <p><strong>💰 현상금</strong>: 매 순간 레이팅 1위가 현상금 대상. 어떤 경기에서든 현상금 대상이 아닌 사람이 "그 경기의 퍼포먼스 스코어"로 현상금 대상을 이기면 현상금 사냥 성공 — 보너스 <code>+3</code>과 🗡️ 표시가 붙음. 1위가 바뀌면 현상금도 자동으로 넘어감.</p>
@@ -1198,7 +1198,7 @@
         var teamWon = game.winner === teamNum;
         ids.forEach(function (id) {
           var relative = perf[id] - mean;
-          var delta = relative * 4 + (teamWon ? 6 : -6);
+          var delta = relative * 6 + (teamWon ? 3 : -3);
           if (id !== bountyTargetBefore && perf.hasOwnProperty(bountyTargetBefore) && perf[id] > perf[bountyTargetBefore]) {
             delta += 3;
             bountyHunter = id;
