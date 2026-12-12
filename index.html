@@ -831,6 +831,18 @@
     </div>
   </details>
 
+  <details class="bulk-import">
+    <summary>전체 데이터 내보내기 / 가져오기 (다른 주소로 옮길 때)</summary>
+    <div class="bulk-body">
+      <p class="bulk-hint">"내보내기"를 누르면 아래 칸에 전체 데이터가 JSON으로 채워져요. 그 텍스트를 복사해서, 다른 주소(예: Vercel)에 열어둔 이 페이지의 같은 칸에 붙여넣고 "가져오기"를 누르면 그대로 옮겨져요.</p>
+      <textarea id="fullStateText" spellcheck="false" rows="6" placeholder="여기에 내보낸 JSON을 붙여넣으세요"></textarea>
+      <div style="display:flex; gap:0.5rem;">
+        <button class="ghost-btn" id="exportStateBtn" type="button">내보내기</button>
+        <button class="ghost-btn" id="importStateBtn" type="button">가져오기 (덮어쓰기)</button>
+      </div>
+    </div>
+  </details>
+
   <footer class="app-footer">
     <span class="footnote">기록은 이 브라우저에만 저장됨(localStorage) — 다른 기기·다른 브라우저와는 공유되지 않음.</span>
     <button class="reset-btn" id="resetAll" type="button">전체 기록 초기화</button>
@@ -888,6 +900,30 @@
 
   // ---------- roster UI ----------
   var rosterStrip = document.getElementById("rosterStrip");
+
+  document.getElementById("exportStateBtn").addEventListener("click", function () {
+    document.getElementById("fullStateText").value = JSON.stringify(state);
+    toast("내보내기 완료 — 이 텍스트를 복사하세요");
+  });
+  document.getElementById("importStateBtn").addEventListener("click", function () {
+    var raw = document.getElementById("fullStateText").value.trim();
+    if (!raw) { toast("붙여넣을 JSON이 없어요"); return; }
+    var parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      toast("JSON 형식이 올바르지 않아요");
+      return;
+    }
+    if (!parsed || !Array.isArray(parsed.players) || !Array.isArray(parsed.games)) {
+      toast("올바른 전체 데이터 형식이 아니에요");
+      return;
+    }
+    state = parsed;
+    saveState();
+    renderAll();
+    toast("가져오기 완료 — " + state.players.length + "명, " + state.games.length + "경기");
+  });
 
   document.getElementById("riotIdSaveBtn").addEventListener("click", function () {
     var lines = document.getElementById("riotIdText").value.split("\n");
